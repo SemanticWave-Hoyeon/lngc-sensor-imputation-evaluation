@@ -1,0 +1,165 @@
+# Analysis protocol addendum, configuration values only. common.protocol() merges these blocks over
+# protocol.yaml; the window-building scripts read this file directly. Vessel names are placeholders.
+
+# Time-series foundation models as embedding models: context, PCA reduction, hub repositories and domain-adaptive pretraining (DAPT).
+# hf_home: optional Hugging Face cache directory (null = library default).
+P3:
+  hf_home: null
+  context_min: 512
+  observed_min: 360
+  pca_per_channel: 32
+  pca_fit_windows: 20000
+  models:
+    moment_small: {repo: AutonLab/MOMENT-1-small}
+    mantis8m: {repo: paris-noah/Mantis-8M}
+  dapt:
+    base: moment_small
+    data: beta5_train
+    seed: 11
+    mask_ratio: 0.3
+    batch_size: 256
+    lr: 0.0001
+    weight_decay: 0.05
+    warmup_steps: 500
+    max_steps: 30000
+    anchor_stride: 5
+    early_stopping: {eval_every: 2000, val_batches: 40, patience_evals: 4, min_rel_improvement: 0.005, min_steps: 8000}
+
+# Sparse-label evaluation: labelled windows per vessel, repetitions, seed.
+P3_sparse:
+  per_vessel: [10, 30, 100]
+  reps: 3
+  seed: 616
+
+# Gap-imputation benchmark on the stage-1 data: gap lengths (min), windows per vessel, seed, scenarios, methods.
+U2:
+  gaps_min: [16, 32, 64, 128]
+  windows_per_vessel: 400
+  seed: 909
+  scenarios: {single: one random observed channel is gapped; the other channels stay visible, outage: every channel
+      is gapped at once (telemetry outage)}
+  methods: [ffill, linear, xgb_cross, moment_zs, moment_dapt_head, moment_dapt]
+
+# DAPT variant with contiguous span masking: span lengths (min), span probability, steps.
+U2b:
+  span_min: [16, 128]
+  span_prob: 0.5
+  max_steps: 20000
+
+# Evaluation windows of fleet Gamma (placeholder names): windows per vessel, seed, gap lengths, scenarios.
+U2C:
+  vessels: [Gamma-2, Gamma-1, Gamma-3, Gamma-4]
+  windows_per_vessel: 300
+  seed: 4242
+  gaps_min: [16, 32, 64, 128]
+  scenarios: [single, outage]
+
+# Evaluation windows from the 10-s raw export: vessels, period, windows per vessel, seed.
+U2D:
+  raw10s_vessels: [Gamma-2, Gamma-1, Gamma-3]
+  raw10s_period: ['2025-01-01', '2025-08-31']
+  windows_per_vessel: 300
+  seed: 777
+
+# Evaluation windows of fleet Alpha (placeholder names): windows per vessel, seed, latest window end.
+U2F:
+  vessels: [Alpha-6, Alpha-8, Alpha-2, Alpha-5, Alpha-7, Alpha-9, Alpha-3, Alpha-1, Alpha-4]
+  windows_per_vessel: 200
+  seed: 5151
+  end_before: '2026-05-04'
+
+# Training windows of fleet Alpha for in-domain imputers; the seed also fixes the evaluation draws.
+U2H: {train_windows_per_vessel: 600, seed: 6161}
+
+# Second, non-overlapping set of fleet-Gamma evaluation windows.
+U2I:
+  vessels: [Gamma-2, Gamma-1, Gamma-3, Gamma-4]
+  windows_per_vessel: 300
+  seed: 9393
+
+# Fleet-trained imputer, leave-one-vessel-out: seed, source windows per vessel, fine-tuning windows and epochs.
+U3: {seed: 7373, source_windows_per_vessel: 200, ft_windows: 20, ft_epochs: 20}
+
+# Fleet-Gamma training windows and model seed.
+U4: {window_seed: 8484, seed: 8585, train_windows_per_vessel: 200}
+
+# Third set of fleet-Gamma evaluation windows: seeds, count, router threshold, minimum separation (in window lengths).
+U5: {window_seed: 9595, seed: 9696, windows_per_vessel: 300, router_threshold: 0.2, min_separation_windows: 1}
+
+# Public FuelCast data set: ships, seeds, temporal split, window counts.
+U7:
+  vessels: [CPS_Triton, CPS_Poseidon, OSS_Ceto]
+  window_seed: 7777
+  seed: 7878
+  train_fraction: 0.7
+  train_windows_per_vessel: 200
+  eval_windows_per_vessel: 200
+
+# Companion rule of the tag-and-companions scenario: tags with |r| >= companion_r to the target are hidden as well.
+U8: {companion_r: 0.95}
+
+# Fresh fleet-Alpha evaluation windows and self-validated selection: seeds, windows per vessel, gap lengths (min).
+U9:
+  window_seed: 9191
+  draw_seed: 9292
+  windows_per_vessel: 150
+  gaps: [16, 32]
+
+# Evaluation and training windows of fleets Beta and Gamma from the raw export: seeds and window counts.
+U10: {window_seed: 1010, draw_seed: 1011, model_seed: 1012, eval_windows_per_vessel: 150, train_windows_per_vessel: 200}
+
+# Whole-logger outages with empirical gap lengths: seed, longest gap (min), channels scored per window.
+U11: {seed: 1111, max_gap: 160, channels_per_window: 40}
+
+# Optimiser step budget of the target-history experiment.
+M3: {step_budget: 2000}
+
+# Chronos-2 and MOMENT-large: seed, number of covariates, LoRA fine-tuning settings, MOMENT-large DAPT settings.
+U12:
+  seed: 1212
+  n_covariates: 10
+  ft_series_per_source: 1500
+  ft_prediction_length: 32
+  ft_steps: 1000
+  ft_batch: 64
+  ft_lr: 1.0e-05
+  moment_large: {batch_size: 64, max_steps: 10000, min_steps: 4000, eval_every: 1000}
+
+# Chronos-2 architecture trained from random weights and full fine-tuning: seed, series per vessel, steps, learning rates.
+U14: {seed: 1414, series_per_vessel: 3000, batch: 64, scratch_steps: 20000, scratch_lr: 0.0001, fullft_steps: 5000,
+  fullft_lr: 1.0e-05}
+
+# Key operational tags and fuel totals: seed, cap on key series, longest gap (min).
+U15: {seed: 1515, max_key_series: 600, max_gap: 160}
+
+# Tuned small scratch control and seed repeats: validation fraction, learning-rate grid, steps, small-model size.
+R08X:
+  seed: 1414
+  val_frac: 0.1
+  lrs: [0.0001, 0.0003, 0.001]
+  max_steps: 20000
+  eval_steps: 1000
+  batch: 64
+  extra_seeds: [2414, 3414]
+  small_config: {d_model: 256, d_ff: 1024, num_layers: 4, num_heads: 4, d_kv: 64}
+
+# Robustness experiments: seed, kernel ridge and gradient-boosting settings, fractions of covariates dropped.
+RV1:
+  seed: 2701
+  krr: {alpha: 0.1, gamma_scale: 1.0}
+  gbm: {max_iter: 200, learning_rate: 0.05, max_depth: 3, min_samples_leaf: 10}
+  drop_fractions: [0.25, 0.5, 0.75]
+
+# Training-budget runs of the scratch controls: one entry per run (size, steps, learning rate, series per vessel, evaluation interval).
+RV1_3:
+  seed: 1414
+  val_frac: 0.1
+  batch: 64
+  runs:
+  - {name: small_20k, size: small, steps: 20000, lr: 0.0003, series_per_vessel: 3000, eval_steps: 2000}
+  - {name: small_80k, size: small, steps: 80000, lr: 0.0003, series_per_vessel: 3000, eval_steps: 4000}
+  - {name: small_320k, size: small, steps: 320000, lr: 0.0003, series_per_vessel: 3000, eval_steps: 16000}
+  - {name: full_20k, size: full, steps: 20000, lr: 0.0001, series_per_vessel: 3000, eval_steps: 2000}
+  - {name: full_80k, size: full, steps: 80000, lr: 0.0001, series_per_vessel: 3000, eval_steps: 8000}
+  - {name: small_1280k, size: small, steps: 1280000, lr: 0.0003, series_per_vessel: 3000, eval_steps: 64000}
+  - {name: finetune_20k, size: finetune, steps: 20000, lr: 0.0001, series_per_vessel: 3000, eval_steps: 2000}

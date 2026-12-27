@@ -1,0 +1,120 @@
+# Analysis protocol, configuration values only: the settings that the scripts read through
+# explore/common.py:protocol(). Vessel names are placeholders.
+
+# Stage-1 data set (fleet Beta, five vessels; placeholder names): resampling, window length, validity and clipping rules.
+data:
+  vessels: [Beta-1, Beta-2, Beta-5, Beta-4, Beta-3]
+  yards: {Beta-1: A, Beta-2: B, Beta-5: B, Beta-4: A, Beta-3: A}
+  resample_s: 60
+  required_non_nan: [stw, me1_rpm, load_sum]
+  forward_fill_limit: 1
+  window_T: 10
+  future_offset_steps: 40
+  sensor_valid_ratio: 0.7
+  clip_abs_after_scaling: 10.0
+  boiler_spike: {base_kgh: 1000.0, quantile: 0.999}
+
+# Data folds referred to by `encoders` (global time split; hold-out of the two yard-B vessels).
+folds:
+  time: {kind: global_time, train_ratio: 0.7, val_ratio: 0.15, gap_hours: 6.0}
+  loyo_yardB:
+    kind: holdout
+    test_vessels: [Beta-2, Beta-5]
+    val_fraction: 0.15
+    gap_hours: 6.0
+
+# Input-channel variants: channels removed from the encoder input.
+variants:
+  C34:
+    remove: [gas_foc_tday, diesel_foc_tday, dg1_power, dg2_power, power_large, power_small, n_large_running, n_small_running,
+      capacity_online, gcu_flow, tank1_pressure, tank2_pressure, tank3_pressure, tank4_pressure, ge12_foc_kgh, ge12_fgc_kgh,
+      me1_rpm, load_sum, stw, ge34_foc_kgh, ge34_fgc_kgh]
+  C39:
+    remove: [gas_foc_tday, diesel_foc_tday, dg1_power, dg2_power, power_large, power_small, n_large_running, n_small_running,
+      capacity_online, gcu_flow, tank1_pressure, tank2_pressure, tank3_pressure, tank4_pressure, ge12_foc_kgh, ge12_fgc_kgh]
+  C48:
+    remove: [gas_foc_tday, diesel_foc_tday, gcu_flow, tank1_pressure, tank2_pressure, tank3_pressure, tank4_pressure]
+
+# Pretrained short-window encoders: fold, channel variant and training-data fraction.
+encoders:
+  E1: {fold: time, variant: C34}
+  E2: {fold: time, variant: C39}
+  E3: {fold: time, variant: C48}
+  E4: {fold: loyo_yardB, variant: C39, include_target_unlabeled: false}
+  E5: {fold: loyo_yardB, variant: C39, include_target_unlabeled: true}
+  E1f12: {fold: time, variant: C34, train_fraction: 0.125}
+  E1f25: {fold: time, variant: C34, train_fraction: 0.25}
+  E1f50: {fold: time, variant: C34, train_fraction: 0.5}
+  E2f12: {fold: time, variant: C39, train_fraction: 0.125}
+  E2f25: {fold: time, variant: C39, train_fraction: 0.25}
+  E2f50: {fold: time, variant: C39, train_fraction: 0.5}
+
+# Pretraining of the short-window encoder: steps, batch size, seed, masking, loss weights, early stopping.
+pretrain:
+  model_config: configs/m1.yaml
+  steps: 100000
+  batch_size: 256
+  seed: 11
+  masking: {p_time_block: 0.3, p_channel_block: 0.3, p_shortcut_aware: 0.0, channel_dropout_p: 0.0}
+  objective: {recon: 1.0, future: 0.1, decorr: 0.03, contrast: 0.0, context: 0.0, adv: 0.0}
+  early_stopping: {enabled: true, eval_every: 5000, val_batches: 78, patience_evals: 3, min_rel_improvement: 0.005,
+    min_steps: 30000, checkpoint: best}
+
+# Model selection of the downstream probes: internal validation fraction and hyper-parameter grids.
+selection:
+  internal_val_fraction: 0.2
+  ridge_alpha: [0.001, 0.01, 0.1, 1.0, 1.0e1, 1.0e2, 1.0e3, 1.0e4, 1.0e5, 1.0e6]
+  logreg_C: [0.0001, 0.001, 0.01, 0.1, 1.0, 1.0e1, 1.0e2]
+  xgb:
+    n_configs: 8
+    seed: 7
+    n_estimators: 800
+    early_stopping_rounds: 40
+    space:
+      max_depth: [3, 4, 6, 8]
+      learning_rate: [0.03, 0.1, 0.3]
+      subsample: [0.6, 0.8, 1.0]
+      colsample_bytree: [0.5, 0.8, 1.0]
+      min_child_weight: [1, 5, 20]
+      reg_lambda: [1.0, 10.0]
+  full_budget_cap: 300000
+  cap_seed: 20261011
+
+# Long-context (6 h) patch encoder: architecture, pretraining, evaluation caps, tasks with their blocked channels, methods and conditions.
+P1:
+  variant: C39
+  context_min: 360
+  patch_min: 10
+  model: {d: 128, depth: 4, heads: 4, ff_mult: 4, dropout: 0.1}
+  pretrain:
+    seed: 11
+    batch_size: 128
+    lr: 0.0003
+    weight_decay: 0.05
+    warmup_steps: 1000
+    max_steps: 40000
+    anchor_stride: 5
+    masking: {p_token: 0.3, p_channel: 0.2, p_time_block: 0.5, time_block_patches: 6, p_future: 0.3, future_patches: 3}
+    early_stopping: {eval_every: 2000, val_batches: 40, patience_evals: 4, min_rel_improvement: 0.005, min_steps: 10000}
+  eval: {train_cap: 100000, eval_cap: 120000, cap_seed: 20261011}
+  tasks:
+    T3:
+      label: ge12_mode
+      block: []
+    VS:
+      label: vessel_state
+      block: [stw, me1_rpm, load_sum]
+    LD:
+      label: laden_volume
+      laden_threshold_m3: 70000
+      block: [draft_avg, trim, tank1_level, tank2_level, tank3_level, tank4_level, tank1_volume, tank2_volume, tank3_volume,
+        tank4_volume]
+  methods: [m2_linear, xgb_6h, linear_6h, m1_linear, xgb_10m]
+  conditions: [lovo, full, 7d]
+  primary_condition: lovo
+  block_7d: {minutes: 10080, position: 0.5}
+
+# Additional unlabeled vessels (fleet Alpha; placeholder names) for long-context pretraining and their window-end stride.
+P2:
+  alpha_vessels: [Alpha-6, Alpha-8, Alpha-2, Alpha-5, Alpha-7, Alpha-9, Alpha-3, Alpha-1, Alpha-4]
+  alpha_minute_stride: 5

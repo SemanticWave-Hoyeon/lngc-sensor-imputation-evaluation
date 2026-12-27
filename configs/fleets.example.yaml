@@ -1,0 +1,18 @@
+# Fleet configuration read by explore/shipdata_windows.py (and the scripts that import FLEETS from it)
+# and by explore/real_gaps2.py. Copy to configs/fleets.yaml, or point FLEETS_CONFIG to your own file,
+# and replace the placeholder vessel names by the directory / file names of your own vessels.
+#
+#   vessels       vessel names as they appear in the raw export and in the window arrays
+#   eval          evaluation period [start, stop) from which evaluation windows are drawn
+#   train_months  calendar months from which training windows are drawn
+#
+# Fleet Alpha has no entry here: its vessel list is in explore/protocol_addendum.yaml (U2F.vessels).
+fleets:
+  beta:
+    vessels: [Beta-1, Beta-5, Beta-2, Beta-4, Beta-3]
+    eval: ["2026-05-04", "2026-10-13"]
+    train_months: ["2026-01", "2026-02", "2026-03", "2026-04"]
+  gamma:
+    vessels: [Gamma-2, Gamma-1, Gamma-3]
+    eval: ["2026-08-01", "2026-10-13"]
+    train_months: ["2026-04", "2026-05", "2026-06", "2026-07"]

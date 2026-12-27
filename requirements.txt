@@ -1,0 +1,18 @@
+# Python 3.13
+torch==2.16.*
+chronos-forecasting==2.3.2
+numpy
+pandas
+pyarrow
+scipy
+scikit-learn
+statsmodels
+xgboost
+pyyaml
+matplotlib
+transformers
+tabulate
+# SAITS / BRITS / CSDI scripts
+pypots==1.5
+# MOMENT scripts
+momentfm==0.1.4
